@@ -194,7 +194,7 @@ pub(super) fn tools(asks: bool, background: bool) -> Value {
         json!({
             "name": "triage",
             "title": "New mail, weighed",
-            "description": "New mail, as recent_messages gives it, each message with how likely the user is to throw it away (junk_odds, would_throw_away, and the few things that weigh most), and the label it would be filed under (would_go_to), as letterbox has learnt from what the user did; or why the map cannot say yet. The first to call when the user asks to check their mail, their letterbox, or lbx.",
+            "description": "New mail, as recent_messages gives it, each message with how likely the user is to throw it away (junk_odds, would_throw_away, and the few things that weigh most), and the label it would be filed under (would_go_to), as letterbox has learnt from what the user did; or why the map cannot say yet; and look_alike_sender, where the sender's domain is made to pass for one the user knows (u-b-c.com for ubc.ca), to warn them of first. The first to call when the user asks to check their mail, their letterbox, or lbx.",
             "inputSchema": { "type": "object", "properties": recent },
             "annotations": read_only
         }),

@@ -191,10 +191,9 @@ impl Server {
             "delete_folder" => {
                 let path = text("path").context("give the folder to remove, as path")?;
                 let folders = self.store(account.as_deref())?.folders()?;
-                let f = folders
-                    .iter()
-                    .find(|f| f.path == path)
-                    .with_context(|| format!("there is no folder {path}: list_accounts lists them"))?;
+                let f = folders.iter().find(|f| f.path == path).with_context(|| {
+                    format!("there is no folder {path}: list_accounts lists them")
+                })?;
                 if f.role == mail::Role::Inbox || f.all || f.kept {
                     bail!("{path} is the server's own, never removed");
                 }
@@ -205,7 +204,10 @@ impl Server {
                         .iter()
                         .any(|(_, paths)| paths.contains(&path))
                 {
-                    bail!("{path} is the account's only {} folder, never removed", f.role.name());
+                    bail!(
+                        "{path} is the account's only {} folder, never removed",
+                        f.role.name()
+                    );
                 }
                 let (n, _) = self.store(account.as_deref())?.counts(&path)?;
                 if n > 0 {

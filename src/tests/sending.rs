@@ -295,7 +295,10 @@ fn two_sents() -> (Account, Boxes) {
     account.smtp_port = Some(port);
     {
         let mut held = boxes.lock().unwrap();
-        held.insert(0, Mailbox::new("Sent", "\\HasNoChildren \\Sent", Vec::new()));
+        held.insert(
+            0,
+            Mailbox::new("Sent", "\\HasNoChildren \\Sent", Vec::new()),
+        );
         let items = held.iter_mut().find(|b| b.name == "Sent Items").unwrap();
         items.push(Letter::new(5, &["\\Seen"], A_LETTER.to_vec()));
     }
@@ -304,7 +307,12 @@ fn two_sents() -> (Account, Boxes) {
 
 fn kept_in(boxes: &Boxes, folder: &str) -> usize {
     let boxes = boxes.lock().unwrap();
-    boxes.iter().find(|b| b.name == folder).unwrap().letters.len()
+    boxes
+        .iter()
+        .find(|b| b.name == folder)
+        .unwrap()
+        .letters
+        .len()
 }
 
 #[test]
@@ -317,7 +325,12 @@ fn of_two_sent_folders_what_is_sent_is_kept_in_the_one_used() {
     assert_eq!(kept_in(&boxes, "Sent"), 0);
     // None is made where there is one.
     assert_eq!(
-        boxes.lock().unwrap().iter().filter(|b| b.name.contains("Sent")).count(),
+        boxes
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|b| b.name.contains("Sent"))
+            .count(),
         2
     );
 }

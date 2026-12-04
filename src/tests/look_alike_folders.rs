@@ -215,10 +215,18 @@ fn folders_of_one_role_are_pointed_out_merged_and_an_empty_one_removed() {
         &mut server,
         vec![
             // Junk into Spam, of one role: merged, though neither is filed in.
-            tool(10, "merge_folders", json!({ "from": "Junk", "into": "Spam" })),
+            tool(
+                10,
+                "merge_folders",
+                json!({ "from": "Junk", "into": "Spam" }),
+            ),
             said("letterbox-4", "accept"),
             // Of two roles: never.
-            tool(11, "merge_folders", json!({ "from": "Trash", "into": "Spam" })),
+            tool(
+                11,
+                "merge_folders",
+                json!({ "from": "Trash", "into": "Spam" }),
+            ),
             // Empty, and Trash is had by another: removed, asked first.
             tool(12, "delete_folder", json!({ "path": "Deleted Messages" })),
             said("letterbox-5", "accept"),

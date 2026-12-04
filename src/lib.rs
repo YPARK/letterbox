@@ -38,6 +38,7 @@ mod secret;
 mod setup;
 mod slack;
 mod smtp;
+mod spoof;
 mod store;
 mod theme;
 mod trash;

@@ -1497,3 +1497,43 @@ fn of_folders_only_so_named_the_nearest_the_top_is_the_one() {
     ];
     assert_eq!(role_folder(&folders, Role::Sent).unwrap().path, "Sent");
 }
+
+#[test]
+fn triage_warns_of_a_sender_whose_domain_passes_for_one_written_to() {
+    use crate::store::Store;
+    use serde_json::json;
+    let mut demo = crate::demo::Demo::new();
+    let now = jiff::Timestamp::now().strftime("%a, %d %b %Y %H:%M:%S +0000");
+    // The user wrote to rf@kings.example; this is k1ngs.example.
+    let raw = format!(
+        "From: Rosalind Franklin <rf@k1ngs.example>\r\nTo: you@example.com\r\n\
+         Subject: shared a file with you\r\nDate: {now}\r\nMessage-ID: <spoof@k1ngs.example>\r\n\
+         \r\nOpen the document here.\r\n"
+    );
+    demo.append("INBOX", raw.as_bytes(), false).unwrap();
+    let real = format!(
+        "From: Rosalind Franklin <rf@kings.example>\r\nTo: you@example.com\r\n\
+         Subject: the real one\r\nDate: {now}\r\nMessage-ID: <real@kings.example>\r\n\
+         \r\nHello.\r\n"
+    );
+    demo.append("INBOX", real.as_bytes(), false).unwrap();
+    let mut server = demo_server(true);
+    server.use_store(Box::new(demo));
+    let r = call(&mut server, "triage", json!({ "hours": 2 }));
+    let messages = r["structuredContent"]["accounts"][0]["messages"]
+        .as_array()
+        .unwrap()
+        .clone();
+    let of = |subject: &str| {
+        messages
+            .iter()
+            .find(|m| m["subject"] == subject)
+            .unwrap_or_else(|| panic!("{subject}: {r}"))
+            .clone()
+    };
+    assert_eq!(
+        of("shared a file with you")["look_alike_sender"],
+        json!({ "domain": "k1ngs.example", "passes_for": "kings.example" })
+    );
+    assert!(of("the real one").get("look_alike_sender").is_none());
+}

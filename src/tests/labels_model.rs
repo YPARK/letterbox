@@ -274,7 +274,11 @@ fn the_demo_files_as_a_server_of_keywords_does() {
     let (still, labels, inbox) = labelled(&index, "Aims page, third pass");
     assert_eq!(
         (still, labels, inbox),
-        (key, vec!["Projects".to_string(), "Grant".to_string()], false)
+        (
+            key,
+            vec!["Projects".to_string(), "Grant".to_string()],
+            false
+        )
     );
     // The Grant folder's letters are Projects and Grant; the keyword is the
     // same label, renamed with the folder.

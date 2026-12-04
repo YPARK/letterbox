@@ -771,7 +771,7 @@ have your shell's `PATH`.
 | `suggest_label` | the label a message would be filed under, and the labels nearest it | reads |
 | `would_throw_away` | how likely you are to throw it away, as letterbox has learnt, and why | reads |
 | `recent_messages` | what came to each Inbox in the last hours, every account or one | reads |
-| `triage` | the same, each with how likely you are to throw it away and where it would be filed; both say how much older mail is still in each Inbox | reads |
+| `triage` | the same, each with how likely you are to throw it away and where it would be filed, and a warning where the sender's domain is made to pass for yours or one you have written to (`u-b-c.com` for `ubc.ca`); both say how much older mail is still in each Inbox | reads |
 | `trash_messages` | a few messages to Trash, where `d` and `lbx trash restore` put them back; what you say yes to is learnt, but a draft teaches nothing, so this is how an agent drops a draft it wrote again | moves, once you say yes |
 | `file_messages` | a few messages under a folder or label there is, or under a new folder you asked for, made with the same yes | moves, once you say yes |
 | `move_messages` | messages of several folders or accounts, each to Trash or filed, with one question: to gather a thread under one folder, or do what was proposed of every account at once | moves, once you say yes |

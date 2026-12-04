@@ -52,14 +52,22 @@ fn a_subject_in_gbk_is_read() {
     // 答复 in GBK, as an encoded word.
     let raw = "From: a@b.c\r\nSubject: =?GB2312?B?tPC4tA==?=: Inquiry\r\n\r\nHello\r\n";
     let s = listed(raw);
-    assert!(s.subject.starts_with("答复") && s.subject.ends_with(": Inquiry"), "{}", s.subject);
+    assert!(
+        s.subject.starts_with("答复") && s.subject.ends_with(": Inquiry"),
+        "{}",
+        s.subject
+    );
 }
 
 fn base64_lines(bytes: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::new();
     for chunk in bytes.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         let n = (b[0] as u32) << 16 | (b[1] as u32) << 8 | b[2] as u32;
         for i in 0..4 {
             if i <= chunk.len() {
