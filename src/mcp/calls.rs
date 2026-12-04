@@ -28,7 +28,16 @@ impl Server {
                     all.push(match listed {
                         Ok(folders) => {
                             let alike = mail::look_alike(&folders);
-                            json!({ "name": n, "folders": folders, "look_alike": alike })
+                            let same: Vec<Value> = mail::same_role(&folders)
+                                .into_iter()
+                                .map(|(role, paths)| json!({ "role": role, "folders": paths }))
+                                .collect();
+                            json!({
+                                "name": n,
+                                "folders": folders,
+                                "look_alike": alike,
+                                "same_role": same,
+                            })
                         }
                         Err(e) => {
                             json!({ "name": n, "error": said(&e) })
@@ -179,6 +188,48 @@ impl Server {
             }
             "move_messages" => self.move_all(args),
             "merge_folders" => self.merge(account.as_deref(), text("from"), text("into")),
+            "delete_folder" => {
+                let path = text("path").context("give the folder to remove, as path")?;
+                let folders = self.store(account.as_deref())?.folders()?;
+                let f = folders.iter().find(|f| f.path == path).with_context(|| {
+                    format!("there is no folder {path}: list_accounts lists them")
+                })?;
+                if f.role == mail::Role::Inbox || f.all || f.kept {
+                    bail!("{path} is the server's own, never removed");
+                }
+                // A role's folder only where another has the role too: never
+                // the one Trash, Sent or Drafts.
+                if f.role != mail::Role::Other
+                    && !mail::same_role(&folders)
+                        .iter()
+                        .any(|(_, paths)| paths.contains(&path))
+                {
+                    bail!(
+                        "{path} is the account's only {} folder, never removed",
+                        f.role.name()
+                    );
+                }
+                let (n, _) = self.store(account.as_deref())?.counts(&path)?;
+                if n > 0 {
+                    bail!(
+                        "{path} holds {n} messages: only an empty folder is removed; \
+                         merge_folders moves them into another and removes it"
+                    );
+                }
+                let called = self.called(account.as_deref());
+                let at = called
+                    .as_deref()
+                    .map(|c| format!(" in {c}"))
+                    .unwrap_or_default();
+                let shown = mail::utf7_imap(&path);
+                let answer = self.confirm(&format!("Remove the empty folder {shown}{at}?"))?;
+                if let Some(why) = answer.refused("removed") {
+                    return Ok(json!({ "account": called, "removed": null, "said": why }));
+                }
+                // The store checks again, as it removes it: empty, none under it.
+                self.store(account.as_deref())?.delete_folder(&path)?;
+                Ok(json!({ "account": called, "removed": path }))
+            }
             "create_folder" => {
                 let folders = self.store(account.as_deref())?.folders()?;
                 let path = new_folder(&folders, text("path").as_deref())?;

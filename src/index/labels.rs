@@ -256,6 +256,16 @@ impl Index {
     }
 }
 
+/// The folder `label` names, of `folders`: the one at that path, as an agent
+/// names a folder by its path in list_accounts; else the one `folder_for`
+/// gives.
+pub fn folder_named_by<'a>(folders: &'a [Folder], label: &str) -> Option<&'a Folder> {
+    folders
+        .iter()
+        .find(|f| f.is_filed() && f.path == label)
+        .or_else(|| folder_for(folders, label))
+}
+
 /// The folder a label is, of `folders`: the one whose own name is it,
 /// the shortest path of those that are.
 pub fn folder_for<'a>(folders: &'a [Folder], label: &str) -> Option<&'a Folder> {

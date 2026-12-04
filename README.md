@@ -243,9 +243,11 @@ change in red, there and in the text: Yes (`y` or `space`) takes it, Skip
 (`i`) none, and any other key stops and is written. Nothing changes but
 what you take.
 
-Built with grammar, `C-c C-c` asks first whether to check it: Check (`y`),
-Send as it is (`n`), or any other key to go on writing; no model is read
-unless you say so. Checked, with nothing to change it goes at once; else each
+`C-c C-c` sends it as it is: the grammar is checked only when you ask, by
+`C-c g`. Started with `--check-grammar-on-send` (or
+`LETTERBOX_CHECK_ON_SEND=true`), `C-c C-c` asks first whether to check it:
+Check (`y`), Send as it is (`n`, or `C-c C-c` again), or any other key to go
+on writing; no model is read unless you say so. Checked, with nothing to change it goes at once; else each
 change is asked, and it goes once they are gone through: `C-g`, `esc` or `⏎` stops
 there and goes on writing, not sent.
 `C-c C-c` again while a change is asked sends it as it is. A model that cannot
@@ -294,6 +296,16 @@ Drafts, and remembers it on the account:
 
 ```toml
 trash = "Deleted Items"
+```
+
+A copy of what you send is kept in the account's Sent folder. Where the
+server marks more than one as Sent, as Dovecot's Sent and Sent Messages,
+it is the one that holds the most, as another client keeps there what it
+sends; letterbox makes a Sent folder only where there is none. Name it on
+the account to choose:
+
+```toml
+sent = "Sent Messages"
 ```
 
 ## Signing a PDF
@@ -751,7 +763,7 @@ have your shell's `PATH`.
 
 | Tool | | |
 |---|---|---|
-| `list_accounts` | the accounts and their folders, with how many messages each holds, and how many unread; folders side by side of nearly one name (Bill and Bills); one account, or only their names, if asked; and the version of letterbox | reads |
+| `list_accounts` | the accounts and their folders, with how many messages each holds, and how many unread; folders side by side of nearly one name (Bill and Bills), and folders of one role (Sent and Sent Messages, Junk and Spam); one account, or only their names, if asked; and the version of letterbox | reads |
 | `list_messages` | a folder's newest messages: sender, subject, date, flags, first words | reads |
 | `search_messages` | a folder's messages with the words given, as the server searches; or, with folder `*`, every folder's, each with its folder, a message kept in two once | reads |
 | `find_address` | who you have written to or heard from, by name or part of an address, for an agent to fill in who a letter is to rather than guess | reads |
@@ -761,12 +773,13 @@ have your shell's `PATH`.
 | `suggest_label` | the label a message would be filed under, and the labels nearest it | reads |
 | `would_throw_away` | how likely you are to throw it away, as letterbox has learnt, and why | reads |
 | `recent_messages` | what came to each Inbox in the last hours, every account or one | reads |
-| `triage` | the same, each with how likely you are to throw it away and where it would be filed; both say how much older mail is still in each Inbox | reads |
+| `triage` | the same, each with how likely you are to throw it away and where it would be filed, and a warning where the sender's domain is made to pass for yours or one you have written to (`u-b-c.com` for `ubc.ca`); both say how much older mail is still in each Inbox | reads |
 | `trash_messages` | a few messages to Trash, where `d` and `lbx trash restore` put them back; what you say yes to is learnt, but a draft teaches nothing, so this is how an agent drops a draft it wrote again | moves, once you say yes |
 | `file_messages` | a few messages under a folder or label there is, or under a new folder you asked for, made with the same yes | moves, once you say yes |
 | `move_messages` | messages of several folders or accounts, each to Trash or filed, with one question: to gather a thread under one folder, or do what was proposed of every account at once | moves, once you say yes |
 | `create_folder` | a folder you named, never one there is already, whatever its case | makes, once you say yes |
-| `merge_folders` | every message of one folder you file in moved into another, in one command, and the empty one removed; no message deleted, nothing learnt | moves, once you say yes |
+| `merge_folders` | every message of one folder you file in moved into another, in one command, and the empty one removed; or of one of two folders of a role, as Spam into Junk or Sent into Sent Messages; no message deleted, nothing learnt | moves, once you say yes |
+| `delete_folder` | an empty folder, with none under it, removed: never the Inbox, nor the account's only Sent, Drafts, Archive, Junk or Trash | removes, once you say yes |
 | `uncertain_messages` | what the junk filter is least sure of, or got wrong, one a sender | reads |
 | `ask_about_messages` | letterbox asks you of each, junk or keep; learnt, nothing moved | asks you |
 | `draft_reply` | a reply, threaded, quoting what it answers, with any files you named or described, kept in Drafts; not sent. Says its uid, who it goes to, how big its files are, and who a reply to all would also copy | writes a draft |
@@ -797,7 +810,8 @@ keyring, or Outlook's, is. `lbx --demo mcp` serves the demo's mail, to try
 an agent on.
 
 **Nothing moves unless you say yes, to letterbox.** `trash_messages`,
-`file_messages`, `move_messages`, `create_folder` and `merge_folders` have
+`file_messages`, `move_messages`, `create_folder`, `merge_folders` and
+`delete_folder` have
 letterbox itself ask you, through the agent's program
 (MCP's elicitation: Claude Code shows it as a dialog), listing each message
 by who sent it and what about, flagged or answered said. The agent cannot

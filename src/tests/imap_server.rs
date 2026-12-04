@@ -113,9 +113,15 @@ pub(super) fn raw(from: &str, subject: &str, extra: &str, body: &str) -> Vec<u8>
         .filter(|c| c.is_ascii_alphanumeric())
         .take(40)
         .collect();
+    // A day old, whenever the tests run: new mail, never aged out of
+    // what triage reads.
+    let date = jiff::Timestamp::now()
+        .checked_sub(jiff::SignedDuration::from_hours(24))
+        .unwrap()
+        .strftime("%a, %d %b %Y %H:%M:%S +0000");
     format!(
         "From: {from}\r\nTo: me@example.com\r\nSubject: {subject}\r\n\
-         Date: Tue, 20 Oct 2026 10:00:00 +0000\r\nMessage-ID: <{id}@example>\r\n\
+         Date: {date}\r\nMessage-ID: <{id}@example>\r\n\
          MIME-Version: 1.0\r\n{extra}\r\n{body}"
     )
     .into_bytes()
@@ -734,8 +740,13 @@ pub(super) fn serve(tcp: TcpStream, shared: Boxes) {
             "DELETE" => {
                 let name = words(args).into_iter().next().unwrap_or_default();
                 match boxes.iter().position(|b| b.name == name) {
+                    // As Exchange: never the folder selected.
+                    Some(at) if selected == Some(at) => {
+                        done = format!("{tag} NO DELETE failed.\r\n");
+                    }
                     Some(at) => {
                         boxes.remove(at);
+                        selected = selected.map(|i| if i > at { i - 1 } else { i });
                     }
                     None => done = format!("{tag} NO no such folder\r\n"),
                 }
@@ -876,6 +887,7 @@ pub(super) fn serve_boxes(boxes: Boxes) -> (Account, Boxes) {
         smtp_host: None,
         smtp_port: None,
         trash: None,
+        sent: None,
     };
     (account, boxes)
 }

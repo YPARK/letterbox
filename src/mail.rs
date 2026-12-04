@@ -84,7 +84,24 @@ pub fn role_folder(folders: &[Folder], role: Role) -> Option<&Folder> {
     folders
         .iter()
         .filter(|f| f.selectable && f.role == role)
-        .min_by_key(|f| (!f.marked, parts(&f.path, f.delimiter.as_deref()).len()))
+        .min_by_key(|f| role_rank(f))
+}
+
+/// The folders of `folders` with the role `role` that `role_folder` would
+/// choose between, none better than another: more than one where a server
+/// marks two alike, as Dovecot's Sent and Sent Messages.
+pub fn role_folders(folders: &[Folder], role: Role) -> Vec<&Folder> {
+    let Some(best) = role_folder(folders, role).map(role_rank) else {
+        return Vec::new();
+    };
+    folders
+        .iter()
+        .filter(|f| f.selectable && f.role == role && role_rank(f) == best)
+        .collect()
+}
+
+fn role_rank(f: &Folder) -> (bool, usize) {
+    (!f.marked, parts(&f.path, f.delimiter.as_deref()).len())
 }
 
 /// The folder mail is moved to as thrown away, of those `folders`: the one
@@ -370,19 +387,46 @@ pub fn role_is(folders: &[Folder], path: &str, role: Role) -> bool {
 
 /// The text of `raw`, as much of a message as is fetched to list it: a server
 /// gives only its start, and a part cut off before its boundary is not read as
-/// a part at all, so its parts are ended where that lost the text.
+/// a part at all, so its parts are ended where that lost the text. Cut in the
+/// middle of a line, it is read to its last whole line too: base64 or
+/// quoted-printable cut mid-line is not decoded, and would be given as it is.
 pub fn listed_text(parsed: &mail_parser::Message, raw: &[u8]) -> String {
     fn text_of(m: &mail_parser::Message) -> Option<String> {
         m.body_text(0)
             .map(|t| t.into_owned())
             .filter(|t| !t.trim().is_empty())
     }
-    text_of(parsed)
-        .or_else(|| {
-            let ended = ended(raw)?;
-            text_of(&MessageParser::default().parse(&ended)?)
-        })
+    let parse = |raw: &[u8]| text_of(&MessageParser::default().parse(raw)?);
+    let as_parsed = text_of(parsed);
+    let whole = whole_lines(raw);
+    if whole.len() < raw.len() {
+        let trimmed = match ended(whole) {
+            Some(ended) => parse(&ended),
+            None => parse(whole),
+        };
+        // Its text all in one line, nothing is left trimmed: read as it came.
+        // Where the two agree, all of it was decoded, and its last line, whole
+        // or not, is kept: a message that ends without a line's end is not
+        // cut at all.
+        match (trimmed, as_parsed) {
+            (Some(t), Some(p)) if p.starts_with(t.trim_end()) => return p,
+            (Some(t), _) => return t,
+            (None, Some(p)) => return p,
+            (None, None) => {}
+        }
+        return parse(&ended(raw).unwrap_or_default()).unwrap_or_default();
+    }
+    as_parsed
+        .or_else(|| parse(&ended(raw)?))
         .unwrap_or_default()
+}
+
+/// `raw` up to the end of its last whole line; all of it if it has none.
+fn whole_lines(raw: &[u8]) -> &[u8] {
+    match raw.iter().rposition(|b| *b == b'\n') {
+        Some(at) => &raw[..=at],
+        None => raw,
+    }
 }
 
 /// `raw` with each boundary it declares closed, the last declared first;
@@ -907,6 +951,34 @@ pub fn folder_named<'a>(folders: &'a [Folder], name: &str) -> Option<&'a Folder>
     folders
         .iter()
         .find(|f| crate::index::fold(&utf7_imap(&f.path)) == wanted)
+}
+
+/// The folders of `folders` that share a role, each role with more than
+/// one: Sent and Sent Messages, Junk and Spam, Trash and Deleted Messages,
+/// as a server and the clients on it may each make their own.
+pub fn same_role(folders: &[Folder]) -> Vec<(Role, Vec<String>)> {
+    let mut found: Vec<(Role, Vec<String>)> = Vec::new();
+    for f in folders.iter().filter(|f| role_shared(f)) {
+        match found.iter_mut().find(|(r, _)| *r == f.role) {
+            Some((_, paths)) => paths.push(f.path.clone()),
+            None => found.push((f.role, vec![f.path.clone()])),
+        }
+    }
+    found.retain(|(_, paths)| paths.len() > 1);
+    found
+}
+
+/// Whether `f` is a folder of a role another may share and be merged into:
+/// Sent, Drafts, Archive, Junk or Trash, selectable, never the Inbox nor
+/// one that holds all or the server keeps of itself.
+pub fn role_shared(f: &Folder) -> bool {
+    f.selectable
+        && !f.all
+        && !f.kept
+        && matches!(
+            f.role,
+            Role::Drafts | Role::Sent | Role::Archive | Role::Junk | Role::Trash
+        )
 }
 
 /// The pairs of `folders` mail is filed in side by side, under one parent,

@@ -909,6 +909,21 @@ impl Store for Demo {
         message_id: &str,
     ) -> anyhow::Result<Filed> {
         self.label(folder, uid, label, true)?;
+        // As a server of keywords files: a label that is a folder there is,
+        // into it, from the Inbox or Archive; else from the Inbox to Archive.
+        let from_kept = folder.eq_ignore_ascii_case("INBOX") || folder == "Archive";
+        let folders = self.folders()?;
+        if from_kept
+            && let Some(f) = labels::folder_named_by(&folders, label)
+            && f.path != folder
+        {
+            let to = f.path.clone();
+            let new = self.relocate(folder, uid, &to, message_id)?;
+            return Ok(Filed {
+                moved: Some((to, new)),
+                on_server: true,
+            });
+        }
         if !folder.eq_ignore_ascii_case("INBOX") {
             return Ok(Filed {
                 moved: None,

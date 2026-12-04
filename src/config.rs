@@ -65,6 +65,10 @@ pub struct Account {
     /// The folder mail is moved to by `d`, when the server marks none as
     /// Trash. Its path, as the server names it.
     pub trash: Option<String>,
+    /// The folder a copy of what is sent is kept in, when the server has
+    /// more than one Sent, as Dovecot's Sent and Sent Messages. Its path,
+    /// as the server names it.
+    pub sent: Option<String>,
     /// The password as typed, or Microsoft's refresh token as given, while
     /// an account is being added: never written to the file.
     #[serde(skip)]
@@ -723,4 +727,6 @@ host = "imap.example.com"
 # smtp_port = 587
 # The folder d moves mail to, when the server marks none as Trash:
 # trash = "Deleted Items"
+# The folder sent mail is kept in, when the server has more than one Sent:
+# sent = "Sent Messages"
 "#;

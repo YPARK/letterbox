@@ -176,6 +176,7 @@ impl Imap {
 
 impl Store for Imap {
     fn folders(&mut self) -> anyhow::Result<Vec<Folder>> {
+        let exchange = parse::exchange(&self.account.host);
         let mut folders = self.run(|s, _| {
             let names = s.list(Some(""), Some("*"))?;
             Ok(names
@@ -190,7 +191,8 @@ impl Store for Imap {
                         !has(NameAttribute::NoSelect),
                     );
                     folder.all = has(NameAttribute::All);
-                    folder.kept = kept(attributes);
+                    folder.kept = kept(attributes)
+                        || (exchange && parse::exchange_own(n.name(), n.delimiter()));
                     folder
                 })
                 .collect::<Vec<_>>())
@@ -403,7 +405,9 @@ impl Store for Imap {
             bail!("{path} is not empty: {n} messages");
         }
         self.run(|s, selected| {
-            if selected.as_ref().is_some_and(|x| x.folder == path) {
+            // Never the folder selected: Exchange will not delete it. One
+            // not known, as after a move from it, may be it.
+            if selected.as_ref().is_none_or(|x| x.folder == path) {
                 select(s, selected, "INBOX", true)?;
             }
             s.delete(path)?;
@@ -580,6 +584,20 @@ impl Store for Imap {
             .map_or(Role::Other, |f| f.role);
         if kind == Kind::Keywords {
             self.label(folder, uid, label, true)?;
+            // A label that is a folder there is: filed into it, from the
+            // Inbox or Archive, as a server of folders alone files; Archive
+            // would leave the folder asked for empty.
+            if matches!(role, Role::Inbox | Role::Archive)
+                && let Some(f) = labels::folder_named_by(&folders, label)
+                && f.path != folder
+            {
+                let to = f.path.clone();
+                let new = self.relocate(folder, uid, &to, message_id)?;
+                return Ok(Filed {
+                    moved: Some((to, new)),
+                    on_server: true,
+                });
+            }
             if role != Role::Inbox {
                 return Ok(Filed {
                     moved: None,
@@ -607,7 +625,7 @@ impl Store for Imap {
                 on_server: false,
             });
         }
-        let to = match labels::folder_for(&folders, label) {
+        let to = match labels::folder_named_by(&folders, label) {
             Some(f) => f.path.clone(),
             None => {
                 let name = labels::folder_name(label.trim());
@@ -862,10 +880,33 @@ impl Imap {
         false
     }
 
-    /// The Sent folder, made if the server has none.
+    /// The Sent folder: the one the account names, else the server's, of
+    /// several the one that holds the most, as another client keeps there
+    /// what it sends; made only if the server has none.
     fn sent_folder(&mut self) -> anyhow::Result<String> {
         let folders = self.folders()?;
-        if let Some(folder) = mail::role_folder(&folders, Role::Sent) {
+        if let Some(path) = self.account.sent.as_deref()
+            && folders.iter().any(|f| f.path == path && f.selectable)
+        {
+            return Ok(path.to_string());
+        }
+        let sents = mail::role_folders(&folders, Role::Sent);
+        if sents.len() > 1 {
+            let mut most: Option<(u32, &str)> = None;
+            for f in &sents {
+                // One that cannot be counted is passed over, not chosen.
+                let Ok((n, _)) = self.counts(&f.path) else {
+                    continue;
+                };
+                if most.is_none_or(|(m, _)| n > m) {
+                    most = Some((n, &f.path));
+                }
+            }
+            if let Some((_, path)) = most {
+                return Ok(path.to_string());
+            }
+        }
+        if let Some(folder) = sents.first() {
             return Ok(folder.path.clone());
         }
         let mut made = Err(anyhow::anyhow!("nowhere to make Sent"));
