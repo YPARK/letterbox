@@ -129,6 +129,14 @@ impl Server {
         let at = jiff::Timestamp::now().as_second();
         let store = self.store(account)?;
         let address = store.address().to_string();
+        // Filed under a folder there is, a message is said moved only if it
+        // is found there after: a server may take the label and keep the
+        // message elsewhere.
+        let folder_to = !*thrown
+            && store
+                .folders()?
+                .iter()
+                .any(|f| f.path == *to && f.selectable);
         for s in moving {
             let done = if *thrown {
                 store.relocate(folder, s.uid, to, &s.message_id).map(|uid| {
@@ -144,7 +152,22 @@ impl Server {
             } else {
                 store
                     .file_from(folder, s.uid, to, &s.message_id, folder)
-                    .map(|_| ())
+                    .and_then(|filed| {
+                        if !folder_to {
+                            return Ok(());
+                        }
+                        if let Some((at, _)) = filed.moved.filter(|(at, _)| at != to) {
+                            bail!("it went to {at}, not to {to}");
+                        }
+                        // Not found there is not moved; not asked, as a
+                        // store that cannot be, is taken as the server said.
+                        if !s.message_id.is_empty()
+                            && matches!(store.holds(to, &s.message_id), Ok(false))
+                        {
+                            bail!("it is not in {to} after: it was left in {folder} or elsewhere");
+                        }
+                        Ok(())
+                    })
             };
             match done {
                 Ok(()) => moved.push(s.uid),

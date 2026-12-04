@@ -580,6 +580,20 @@ impl Store for Imap {
             .map_or(Role::Other, |f| f.role);
         if kind == Kind::Keywords {
             self.label(folder, uid, label, true)?;
+            // A label that is a folder there is: filed into it, from the
+            // Inbox or Archive, as a server of folders alone files; Archive
+            // would leave the folder asked for empty.
+            if matches!(role, Role::Inbox | Role::Archive)
+                && let Some(f) = labels::folder_for(&folders, label)
+                && f.path != folder
+            {
+                let to = f.path.clone();
+                let new = self.relocate(folder, uid, &to, message_id)?;
+                return Ok(Filed {
+                    moved: Some((to, new)),
+                    on_server: true,
+                });
+            }
             if role != Role::Inbox {
                 return Ok(Filed {
                     moved: None,

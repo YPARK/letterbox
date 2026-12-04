@@ -267,13 +267,14 @@ fn the_demo_files_as_a_server_of_keywords_does() {
         .uid;
     pending(&index, &key, "Grant");
     let filed = demo.file("INBOX", uid, "Grant", "").unwrap();
-    assert_eq!(filed.moved.unwrap().0, "Archive");
+    // Grant is a folder there is, Projects/Grant: filed into it, not to Archive.
+    assert_eq!(filed.moved.unwrap().0, "Projects/Grant");
     sync_at(twin.as_mut(), &index, 1_000_100);
     assert!(index.lock().unwrap().keep.pending.is_empty());
     let (still, labels, inbox) = labelled(&index, "Aims page, third pass");
     assert_eq!(
         (still, labels, inbox),
-        (key, vec!["Grant".to_string()], false)
+        (key, vec!["Projects".to_string(), "Grant".to_string()], false)
     );
     // The Grant folder's letters are Projects and Grant; the keyword is the
     // same label, renamed with the folder.
@@ -283,7 +284,10 @@ fn the_demo_files_as_a_server_of_keywords_does() {
     );
     demo.rename_label("Grant", "Funding").unwrap();
     sync_at(twin.as_mut(), &index, 1_000_200);
-    assert_eq!(labelled(&index, "Aims page, third pass").1, ["Funding"]);
+    assert_eq!(
+        labelled(&index, "Aims page, third pass").1,
+        ["Projects", "Funding"]
+    );
     assert_eq!(
         labelled(&index, "Letter of support, signed").1,
         ["Projects", "Funding"]

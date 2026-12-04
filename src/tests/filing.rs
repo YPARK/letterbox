@@ -259,7 +259,7 @@ fn m_moves_a_message_onto_a_cluster_and_files_it_under_its_label() {
         .iter()
         .find(|d| d.subject == "Aims page, third pass")
         .unwrap();
-    assert!(aims.places.iter().any(|p| p.folder == "Archive"));
+    assert!(aims.places.iter().any(|p| p.folder == "Projects/Grant"));
     // Its like are suggested, beside it, read: its cluster gone into, down
     // to it.
     read_on_map(&mut app);
