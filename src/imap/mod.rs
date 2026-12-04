@@ -878,10 +878,33 @@ impl Imap {
         false
     }
 
-    /// The Sent folder, made if the server has none.
+    /// The Sent folder: the one the account names, else the server's, of
+    /// several the one that holds the most, as another client keeps there
+    /// what it sends; made only if the server has none.
     fn sent_folder(&mut self) -> anyhow::Result<String> {
         let folders = self.folders()?;
-        if let Some(folder) = mail::role_folder(&folders, Role::Sent) {
+        if let Some(path) = self.account.sent.as_deref()
+            && folders.iter().any(|f| f.path == path && f.selectable)
+        {
+            return Ok(path.to_string());
+        }
+        let sents = mail::role_folders(&folders, Role::Sent);
+        if sents.len() > 1 {
+            let mut most: Option<(u32, &str)> = None;
+            for f in &sents {
+                // One that cannot be counted is passed over, not chosen.
+                let Ok((n, _)) = self.counts(&f.path) else {
+                    continue;
+                };
+                if most.is_none_or(|(m, _)| n > m) {
+                    most = Some((n, &f.path));
+                }
+            }
+            if let Some((_, path)) = most {
+                return Ok(path.to_string());
+            }
+        }
+        if let Some(folder) = sents.first() {
             return Ok(folder.path.clone());
         }
         let mut made = Err(anyhow::anyhow!("nowhere to make Sent"));

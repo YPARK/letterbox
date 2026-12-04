@@ -887,6 +887,7 @@ pub(super) fn serve_boxes(boxes: Boxes) -> (Account, Boxes) {
         smtp_host: None,
         smtp_port: None,
         trash: None,
+        sent: None,
     };
     (account, boxes)
 }

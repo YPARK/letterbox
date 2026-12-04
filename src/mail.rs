@@ -84,7 +84,24 @@ pub fn role_folder(folders: &[Folder], role: Role) -> Option<&Folder> {
     folders
         .iter()
         .filter(|f| f.selectable && f.role == role)
-        .min_by_key(|f| (!f.marked, parts(&f.path, f.delimiter.as_deref()).len()))
+        .min_by_key(|f| role_rank(f))
+}
+
+/// The folders of `folders` with the role `role` that `role_folder` would
+/// choose between, none better than another: more than one where a server
+/// marks two alike, as Dovecot's Sent and Sent Messages.
+pub fn role_folders(folders: &[Folder], role: Role) -> Vec<&Folder> {
+    let Some(best) = role_folder(folders, role).map(role_rank) else {
+        return Vec::new();
+    };
+    folders
+        .iter()
+        .filter(|f| f.selectable && f.role == role && role_rank(f) == best)
+        .collect()
+}
+
+fn role_rank(f: &Folder) -> (bool, usize) {
+    (!f.marked, parts(&f.path, f.delimiter.as_deref()).len())
 }
 
 /// The folder mail is moved to as thrown away, of those `folders`: the one

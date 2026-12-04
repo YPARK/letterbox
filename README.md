@@ -296,6 +296,16 @@ Drafts, and remembers it on the account:
 trash = "Deleted Items"
 ```
 
+A copy of what you send is kept in the account's Sent folder. Where the
+server marks more than one as Sent, as Dovecot's Sent and Sent Messages,
+it is the one that holds the most, as another client keeps there what it
+sends; letterbox makes a Sent folder only where there is none. Name it on
+the account to choose:
+
+```toml
+sent = "Sent Messages"
+```
+
 ## Signing a PDF
 
 A form to sign, attached, is signed and sent back without leaving the
