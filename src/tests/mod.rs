@@ -58,6 +58,7 @@ mod moving_together;
 mod opening;
 mod passwords;
 mod placing;
+mod previews;
 mod quitting;
 mod reading;
 mod relabel;

@@ -370,19 +370,35 @@ pub fn role_is(folders: &[Folder], path: &str, role: Role) -> bool {
 
 /// The text of `raw`, as much of a message as is fetched to list it: a server
 /// gives only its start, and a part cut off before its boundary is not read as
-/// a part at all, so its parts are ended where that lost the text.
+/// a part at all, so its parts are ended where that lost the text. Its last
+/// line, cut short, goes first: base64 or quoted-printable cut mid-line is
+/// not decoded, and would be given as it is.
 pub fn listed_text(parsed: &mail_parser::Message, raw: &[u8]) -> String {
     fn text_of(m: &mail_parser::Message) -> Option<String> {
         m.body_text(0)
             .map(|t| t.into_owned())
             .filter(|t| !t.trim().is_empty())
     }
-    text_of(parsed)
-        .or_else(|| {
-            let ended = ended(raw)?;
-            text_of(&MessageParser::default().parse(&ended)?)
-        })
+    let parse = |raw: &[u8]| text_of(&MessageParser::default().parse(raw)?);
+    // Its text all in one line, cut, it is read as it came.
+    let whole = whole_lines(raw);
+    let trimmed = match ended(whole) {
+        Some(ended) => parse(&ended),
+        None if whole.len() < raw.len() => parse(whole),
+        None => None,
+    };
+    trimmed
+        .or_else(|| text_of(parsed))
+        .or_else(|| parse(&ended(raw)?))
         .unwrap_or_default()
+}
+
+/// `raw` up to the end of its last whole line; all of it if it has none.
+fn whole_lines(raw: &[u8]) -> &[u8] {
+    match raw.iter().rposition(|b| *b == b'\n') {
+        Some(at) => &raw[..=at],
+        None => raw,
+    }
 }
 
 /// `raw` with each boundary it declares closed, the last declared first;
