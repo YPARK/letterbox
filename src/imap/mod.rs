@@ -403,7 +403,9 @@ impl Store for Imap {
             bail!("{path} is not empty: {n} messages");
         }
         self.run(|s, selected| {
-            if selected.as_ref().is_some_and(|x| x.folder == path) {
+            // Never the folder selected: Exchange will not delete it. One
+            // not known, as after a move from it, may be it.
+            if selected.as_ref().is_none_or(|x| x.folder == path) {
                 select(s, selected, "INBOX", true)?;
             }
             s.delete(path)?;

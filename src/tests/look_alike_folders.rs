@@ -134,6 +134,8 @@ fn imap_moves_a_whole_folder_in_one_command_mail_without_a_message_id_too() {
     assert_eq!(imap.move_every("Old", "New").unwrap(), 3);
     assert_eq!(imap.counts("Old").unwrap().0, 0);
     assert_eq!(imap.counts("New").unwrap().0, 3);
+    // Left selected by the move, as a server sees it: deleted all the same,
+    // where the server will not delete the folder selected.
     imap.delete_folder("Old").unwrap();
     // An empty folder moves nothing, and is no error.
     imap.create("Empty").unwrap();
