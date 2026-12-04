@@ -863,6 +863,7 @@ const MOVES: &[&str] = &[
     "create_folder",
     "move_messages",
     "merge_folders",
+    "delete_folder",
 ];
 
 /// Why nothing is moved by an agent whose program cannot ask the user.

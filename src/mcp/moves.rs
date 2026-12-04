@@ -295,15 +295,27 @@ impl Server {
         if let Some(under) = folders.iter().find(|f| f.is_within(&from)) {
             bail!("{from} has {} under it: merge that first", under.path);
         }
-        for (path, emptied) in [(&from, true), (&into, false)] {
-            let f = folders
+        let found = |path: &str| {
+            folders
                 .iter()
-                .find(|f| &f.path == path && f.selectable)
-                .with_context(|| format!("there is no folder {path}: list_accounts lists them"))?;
-            // Archive is kept for its role: merged into, never emptied away.
-            let archived = !emptied && f.role == mail::Role::Archive && !f.all;
-            if !f.is_filed() && !archived {
-                bail!("{path} is not a folder mail is filed in and can be merged away");
+                .find(|f| f.path == path && f.selectable)
+                .with_context(|| format!("there is no folder {path}: list_accounts lists them"))
+        };
+        let (gone, kept) = (found(&from)?, found(&into)?);
+        // Two of one role, as Spam and Junk, or Sent and Sent Messages: one
+        // into the other, the role kept by the one left.
+        let alike = mail::role_shared(gone) && mail::role_shared(kept) && gone.role == kept.role;
+        if !alike {
+            for (f, emptied) in [(gone, true), (kept, false)] {
+                // Archive is kept for its role: merged into, never emptied away.
+                let archived = !emptied && f.role == mail::Role::Archive && !f.all;
+                if !f.is_filed() && !archived {
+                    bail!(
+                        "{} is not a folder mail is filed in and can be merged away, nor of \
+                         one role with the other",
+                        f.path
+                    );
+                }
             }
         }
         let store = self.store(account)?;

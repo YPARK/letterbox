@@ -185,3 +185,70 @@ fn a_folder_the_server_keeps_of_itself_is_no_label_in_the_index() {
     };
     assert!(of_folder("Flagged", Some(&kept)).is_empty());
 }
+
+#[test]
+fn folders_of_one_role_are_pointed_out_merged_and_an_empty_one_removed() {
+    let mut server = demo_server(true);
+    served(
+        &mut server,
+        vec![
+            tool(1, "create_folder", json!({ "path": "Spam" })),
+            said("letterbox-1", "accept"),
+            tool(2, "create_folder", json!({ "path": "Deleted Messages" })),
+            said("letterbox-2", "accept"),
+            tool(3, "create_folder", json!({ "path": "Old" })),
+            said("letterbox-3", "accept"),
+        ],
+    );
+    let listed = call(&mut server, "list_accounts", json!({}));
+    let same = listed["structuredContent"]["accounts"][0]["same_role"].clone();
+    assert_eq!(
+        same,
+        json!([
+            { "role": "junk", "folders": ["Junk", "Spam"] },
+            { "role": "trash", "folders": ["Deleted Messages", "Trash"] },
+        ]),
+        "{listed}"
+    );
+    let n = total(&mut server, "Junk");
+    let written = served(
+        &mut server,
+        vec![
+            // Junk into Spam, of one role: merged, though neither is filed in.
+            tool(10, "merge_folders", json!({ "from": "Junk", "into": "Spam" })),
+            said("letterbox-4", "accept"),
+            // Of two roles: never.
+            tool(11, "merge_folders", json!({ "from": "Trash", "into": "Spam" })),
+            // Empty, and Trash is had by another: removed, asked first.
+            tool(12, "delete_folder", json!({ "path": "Deleted Messages" })),
+            said("letterbox-5", "accept"),
+            // Now the one Trash: never removed; nor the Inbox; nor one that holds mail.
+            tool(13, "delete_folder", json!({ "path": "Trash" })),
+            tool(14, "delete_folder", json!({ "path": "INBOX" })),
+            tool(15, "delete_folder", json!({ "path": "Spam" })),
+            // Said no to: kept.
+            tool(16, "delete_folder", json!({ "path": "Old" })),
+            said("letterbox-6", "decline"),
+            tool(17, "delete_folder", json!({ "path": "Old" })),
+            said("letterbox-7", "accept"),
+        ],
+    );
+    let merged = reply(&written, 10)["structuredContent"].clone();
+    assert_eq!(merged["moved"], n, "{merged}");
+    assert_eq!(merged["removed"], true, "{merged}");
+    for id in [11, 13, 14, 15] {
+        assert_eq!(reply(&written, id)["isError"], true, "{id}: {written:?}");
+    }
+    assert_eq!(
+        reply(&written, 12)["structuredContent"]["removed"],
+        "Deleted Messages"
+    );
+    assert!(reply(&written, 16)["structuredContent"]["removed"].is_null());
+    assert_eq!(reply(&written, 17)["structuredContent"]["removed"], "Old");
+    let paths = paths(&mut server);
+    for gone in ["Junk", "Deleted Messages", "Old"] {
+        assert!(!paths.iter().any(|p| p == gone), "{gone}: {paths:?}");
+    }
+    assert!(paths.iter().any(|p| p == "Trash"), "{paths:?}");
+    assert_eq!(total(&mut server, "Spam"), n);
+}

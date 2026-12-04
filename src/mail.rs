@@ -942,6 +942,34 @@ pub fn folder_named<'a>(folders: &'a [Folder], name: &str) -> Option<&'a Folder>
         .find(|f| crate::index::fold(&utf7_imap(&f.path)) == wanted)
 }
 
+/// The folders of `folders` that share a role, each role with more than
+/// one: Sent and Sent Messages, Junk and Spam, Trash and Deleted Messages,
+/// as a server and the clients on it may each make their own.
+pub fn same_role(folders: &[Folder]) -> Vec<(Role, Vec<String>)> {
+    let mut found: Vec<(Role, Vec<String>)> = Vec::new();
+    for f in folders.iter().filter(|f| role_shared(f)) {
+        match found.iter_mut().find(|(r, _)| *r == f.role) {
+            Some((_, paths)) => paths.push(f.path.clone()),
+            None => found.push((f.role, vec![f.path.clone()])),
+        }
+    }
+    found.retain(|(_, paths)| paths.len() > 1);
+    found
+}
+
+/// Whether `f` is a folder of a role another may share and be merged into:
+/// Sent, Drafts, Archive, Junk or Trash, selectable, never the Inbox nor
+/// one that holds all or the server keeps of itself.
+pub fn role_shared(f: &Folder) -> bool {
+    f.selectable
+        && !f.all
+        && !f.kept
+        && matches!(
+            f.role,
+            Role::Drafts | Role::Sent | Role::Archive | Role::Junk | Role::Trash
+        )
+}
+
 /// The pairs of `folders` mail is filed in side by side, under one parent,
 /// of nearly one name: the same but for case, spaces and marks, or one the
 /// other but for an ending (Bill and Bills, Grant and Grants), as two

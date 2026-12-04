@@ -73,7 +73,7 @@ pub(super) fn tools(asks: bool, background: bool) -> Value {
         json!({
             "name": "list_accounts",
             "title": "List accounts and folders",
-            "description": "The user's mail accounts, each with its folders: their paths, as the other tools take them, their roles (inbox, sent, drafts, archive, junk, trash), and how many messages each holds and how many are unread; look_alike, the folders side by side of nearly one name (Bill and Bills), to say to the user, who may want them merged; and the version of letterbox answering.",
+            "description": "The user's mail accounts, each with its folders: their paths, as the other tools take them, their roles (inbox, sent, drafts, archive, junk, trash), and how many messages each holds and how many are unread; look_alike, the folders side by side of nearly one name (Bill and Bills), and same_role, the folders of one role (Sent and Sent Messages, Junk and Spam), to say to the user, who may want them merged; and the version of letterbox answering.",
             "inputSchema": { "type": "object", "properties": {
                 "account": { "type": "string", "description": "this account alone; else every one" },
                 "names_only": { "type": "boolean", "default": false, "description": "the accounts' names, without their folders" }
@@ -251,13 +251,23 @@ pub(super) fn tools(asks: bool, background: bool) -> Value {
         json!({
             "name": "merge_folders",
             "title": "Merge one folder into another",
-            "description": "Move every message of one folder mail is filed in into another of the same account, and remove the first once it is empty: for two folders made for one thing, as list_accounts' look_alike pairs them, when the user asks to merge them. letterbox asks the user itself, once; nothing is moved unless they say yes, no message is deleted, and nothing is learnt of it.",
+            "description": "Move every message of one folder mail is filed in into another of the same account, and remove the first once it is empty: for two folders made for one thing, as list_accounts' look_alike pairs them, or two of one role, as its same_role lists them (Spam into Junk), when the user asks to merge them. letterbox asks the user itself, once; nothing is moved unless they say yes, no message is deleted, and nothing is learnt of it.",
             "inputSchema": { "type": "object", "required": ["from", "into"], "properties": {
                 "account": { "type": "string", "description": "the account, by its name in list_accounts; else the first" },
                 "from": { "type": "string", "description": "the folder emptied and removed, by its path in list_accounts" },
                 "into": { "type": "string", "description": "the folder that keeps it all, by its path in list_accounts" }
             } },
             "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true }
+        }),
+        json!({
+            "name": "delete_folder",
+            "title": "Remove an empty folder",
+            "description": "Remove an empty folder of an account, with none under it, when the user asks: one left over, or of a role another folder has too (list_accounts' same_role), as Spam beside Junk. Never the Inbox, nor the account's only Sent, Drafts, Archive, Junk or Trash; one that holds mail is said, never removed: merge_folders moves it into another first. letterbox asks the user itself; nothing is removed unless they say yes. A server or another mail app may make one of its own folders again.",
+            "inputSchema": { "type": "object", "required": ["path"], "properties": {
+                "account": account,
+                "path": { "type": "string", "description": "the folder, by its path in list_accounts" }
+            } },
+            "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true }
         }),
         json!({
             "name": "uncertain_messages",
