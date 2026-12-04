@@ -176,6 +176,7 @@ impl Imap {
 
 impl Store for Imap {
     fn folders(&mut self) -> anyhow::Result<Vec<Folder>> {
+        let exchange = parse::exchange(&self.account.host);
         let mut folders = self.run(|s, _| {
             let names = s.list(Some(""), Some("*"))?;
             Ok(names
@@ -190,7 +191,8 @@ impl Store for Imap {
                         !has(NameAttribute::NoSelect),
                     );
                     folder.all = has(NameAttribute::All);
-                    folder.kept = kept(attributes);
+                    folder.kept = kept(attributes)
+                        || (exchange && parse::exchange_own(n.name(), n.delimiter()));
                     folder
                 })
                 .collect::<Vec<_>>())
