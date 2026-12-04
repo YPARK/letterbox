@@ -3421,7 +3421,7 @@ dependencies = [
 
 [[package]]
 name = "letterbox"
-version = "0.5.16"
+version = "0.5.17"
 dependencies = [
  "age",
  "anyhow",

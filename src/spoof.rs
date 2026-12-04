@@ -6,8 +6,8 @@
 /// The domain of `known` that `domain` imitates, if it does: not it, nor
 /// one of its own (`stat.ubc.ca` is `ubc.ca`'s), but its name, the part
 /// before what is registered under, read alike once hyphens, look-alike
-/// letters and digits are put aside, or but one letter from it where the
-/// name is long enough for that to be no accident. The same name under
+/// letters and digits are put aside, or one letter changed or two swapped
+/// where the name is long enough for that to be no accident. The same name under
 /// another ending, `ubc.com` beside `ubc.ca`, is not said: an organisation
 /// often has both.
 pub fn imitated<'a>(domain: &str, known: &'a [String]) -> Option<&'a str> {
@@ -76,32 +76,20 @@ fn skeleton(name: &str) -> String {
     plain.replace("rn", "m").replace("vv", "w")
 }
 
-/// Whether `a` and `b` are one letter changed, added or taken apart.
+/// Whether `a` and `b`, of one length, are one letter changed, or two side
+/// by side swapped. A letter added is not: `toronto` is not `utoronto`
+/// made over, but another's name.
 fn one_apart(a: &str, b: &str) -> bool {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
-    let (short, long) = if a.len() <= b.len() {
-        (&a, &b)
-    } else {
-        (&b, &a)
-    };
-    match long.len() - short.len() {
-        0 => {
-            let differ: Vec<usize> = (0..a.len()).filter(|&i| a[i] != b[i]).collect();
-            // One changed, or two side by side swapped.
-            differ.len() == 1
-                || (differ.len() == 2
-                    && differ[1] == differ[0] + 1
-                    && a[differ[0]] == b[differ[1]]
-                    && a[differ[1]] == b[differ[0]])
-        }
-        1 => {
-            let at = (0..short.len())
-                .find(|&i| short[i] != long[i])
-                .unwrap_or(short.len());
-            short[at..] == long[at + 1..]
-        }
-        _ => false,
+    if a.len() != b.len() {
+        return false;
     }
+    let differ: Vec<usize> = (0..a.len()).filter(|&i| a[i] != b[i]).collect();
+    differ.len() == 1
+        || (differ.len() == 2
+            && differ[1] == differ[0] + 1
+            && a[differ[0]] == b[differ[1]]
+            && a[differ[1]] == b[differ[0]])
 }
 
 #[cfg(test)]
@@ -127,7 +115,11 @@ mod tests {
         assert_eq!(imitated("u-b-c.com", &k), Some("ubc.ca"));
         assert_eq!(imitated("paypa1.com", &k), Some("paypal.com"));
         assert_eq!(imitated("gmall.com", &k), Some("gmail.com"));
-        assert_eq!(imitated("rnature.com", &k), Some("nature.com"));
+        assert_eq!(
+            imitated("rnature.com", &k),
+            None,
+            "a letter added: another's name"
+        );
         assert_eq!(imitated("natrue.com", &k), Some("nature.com"));
         assert_eq!(imitated("o-x.ac.uk", &k), Some("ox.ac.uk"));
     }
@@ -148,6 +140,11 @@ mod tests {
             "mail.paypal.com",
         ] {
             assert_eq!(imitated(fine, &k), None, "{fine}");
+        }
+        // Another's name, one letter more or less: the city, the university.
+        let toronto = vec!["utoronto.ca".to_string(), "ualberta.ca".to_string()];
+        for fine in ["toronto.ca", "alberta.ca"] {
+            assert_eq!(imitated(fine, &toronto), None, "{fine}");
         }
     }
 }

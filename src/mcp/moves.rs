@@ -156,17 +156,21 @@ impl Server {
                         if !folder_to {
                             return Ok(());
                         }
-                        if let Some((at, _)) = filed.moved.filter(|(at, _)| at != to) {
-                            bail!("it went to {at}, not to {to}");
+                        match filed.moved {
+                            Some((at, _)) if at != *to => bail!("it went to {at}, not to {to}"),
+                            // Moved there, as the server said by its UID.
+                            Some(_) => Ok(()),
+                            // Labelled where it is, as a store files only out of
+                            // the Inbox or Archive; on Gmail, the label is the
+                            // folder, and holds it. Not there, it is moved, as
+                            // the agent asked: out of the folder it is in.
+                            None if !s.message_id.is_empty()
+                                && matches!(store.holds(to, &s.message_id), Ok(false)) =>
+                            {
+                                store.relocate(folder, s.uid, to, &s.message_id).map(|_| ())
+                            }
+                            None => Ok(()),
                         }
-                        // Not found there is not moved; not asked, as a
-                        // store that cannot be, is taken as the server said.
-                        if !s.message_id.is_empty()
-                            && matches!(store.holds(to, &s.message_id), Ok(false))
-                        {
-                            bail!("it is not in {to} after: it was left in {folder} or elsewhere");
-                        }
-                        Ok(())
                     })
             };
             match done {
@@ -316,6 +320,22 @@ impl Server {
                         f.path
                     );
                 }
+            }
+        }
+        // Mail letterbox trashed to it is put back from it, by its record:
+        // never merged away while it has any.
+        if gone.role == mail::Role::Trash && !self.demo {
+            let address = self.store(account)?.address().to_lowercase();
+            let held = crate::trash::Ledger::load()
+                .between(i64::MIN, i64::MAX, None)
+                .iter()
+                .filter(|e| e.account.to_lowercase() == address && e.folder == from)
+                .count();
+            if held > 0 {
+                bail!(
+                    "{from} holds {held} messages letterbox trashed and can put back from it: \
+                     merge {into} into {from} instead, or merge it once they are let go"
+                );
             }
         }
         let store = self.store(account)?;

@@ -914,7 +914,7 @@ impl Store for Demo {
         let from_kept = folder.eq_ignore_ascii_case("INBOX") || folder == "Archive";
         let folders = self.folders()?;
         if from_kept
-            && let Some(f) = labels::folder_for(&folders, label)
+            && let Some(f) = labels::folder_named_by(&folders, label)
             && f.path != folder
         {
             let to = f.path.clone();

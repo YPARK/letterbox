@@ -83,3 +83,9 @@ fn base64_lines(bytes: &[u8]) -> String {
         .collect::<Vec<_>>()
         .join("\r\n")
 }
+
+#[test]
+fn a_whole_message_with_no_line_end_at_its_end_keeps_its_last_line() {
+    let raw = "From: a@b.c\r\nSubject: Hi\r\n\r\nHi Bob,\r\nCan we meet at 3?";
+    assert_eq!(listed(raw).preview, "Hi Bob, Can we meet at 3?");
+}

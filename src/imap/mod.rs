@@ -586,7 +586,7 @@ impl Store for Imap {
             // Inbox or Archive, as a server of folders alone files; Archive
             // would leave the folder asked for empty.
             if matches!(role, Role::Inbox | Role::Archive)
-                && let Some(f) = labels::folder_for(&folders, label)
+                && let Some(f) = labels::folder_named_by(&folders, label)
                 && f.path != folder
             {
                 let to = f.path.clone();
@@ -623,7 +623,7 @@ impl Store for Imap {
                 on_server: false,
             });
         }
-        let to = match labels::folder_for(&folders, label) {
+        let to = match labels::folder_named_by(&folders, label) {
             Some(f) => f.path.clone(),
             None => {
                 let name = labels::folder_name(label.trim());

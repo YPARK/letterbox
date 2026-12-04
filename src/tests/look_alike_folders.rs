@@ -260,3 +260,51 @@ fn folders_of_one_role_are_pointed_out_merged_and_an_empty_one_removed() {
     assert!(paths.iter().any(|p| p == "Trash"), "{paths:?}");
     assert_eq!(total(&mut server, "Spam"), n);
 }
+
+#[test]
+fn an_agent_files_into_a_folder_by_its_path_and_from_any_folder() {
+    let mut server = demo_server(true);
+    let inbox = call(&mut server, "list_messages", json!({ "limit": 5 }));
+    let uid = inbox["structuredContent"]["messages"][0]["uid"]
+        .as_u64()
+        .unwrap();
+    let grant = call(
+        &mut server,
+        "list_messages",
+        json!({ "folder": "Projects/Grant" }),
+    );
+    let from_grant = grant["structuredContent"]["messages"][0]["uid"]
+        .as_u64()
+        .unwrap();
+    let (in_grant, in_archive) = (
+        total(&mut server, "Projects/Grant"),
+        total(&mut server, "Archive"),
+    );
+    let written = served(
+        &mut server,
+        vec![
+            // By its path, as list_accounts gives it: into it, not to Archive.
+            tool(
+                1,
+                "file_messages",
+                json!({ "uids": [uid], "to": "Projects/Grant" }),
+            ),
+            said("letterbox-1", "accept"),
+            // Out of a folder the demo files only by a keyword: moved all the same.
+            tool(
+                2,
+                "file_messages",
+                json!({ "folder": "Projects/Grant", "uids": [from_grant], "to": "Old", "create": true }),
+            ),
+            said("letterbox-2", "accept"),
+        ],
+    );
+    for id in [1, 2] {
+        let r = reply(&written, id)["structuredContent"].clone();
+        assert_eq!(r["moved"], 1, "{id}: {r}");
+        assert_eq!(r["failed"], json!([]), "{id}: {r}");
+    }
+    assert_eq!(total(&mut server, "Projects/Grant"), in_grant);
+    assert_eq!(total(&mut server, "Archive"), in_archive);
+    assert_eq!(total(&mut server, "Old"), 1);
+}
