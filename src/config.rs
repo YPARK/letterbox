@@ -66,8 +66,9 @@ pub struct Account {
     /// Trash. Its path, as the server names it.
     pub trash: Option<String>,
     /// The folder a copy of what is sent is kept in, when the server has
-    /// more than one Sent, as Dovecot's Sent and Sent Messages. Its path,
-    /// as the server names it.
+    /// more than one Sent, as Dovecot's Sent and Sent Messages, and shown
+    /// as the account's Sent; made if there is none. Its path, as the
+    /// server names it. Not on Gmail, which keeps what is sent itself.
     pub sent: Option<String>,
     /// The password as typed, or Microsoft's refresh token as given, while
     /// an account is being added: never written to the file.
