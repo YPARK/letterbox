@@ -197,6 +197,13 @@ impl Store for Imap {
                 })
                 .collect::<Vec<_>>())
         })?;
+        // Gmail files what is sent under its own Sent Mail, as labels, and
+        // nowhere else; a label taken for Sent would show none of it.
+        if let Some(path) = &self.account.sent
+            && !gmail(&self.account.host)
+        {
+            mail::choose(&mut folders, path, Role::Sent);
+        }
         mail::arrange(&mut folders);
         Ok(folders)
     }
@@ -910,7 +917,13 @@ impl Imap {
             return Ok(folder.path.clone());
         }
         let mut made = Err(anyhow::anyhow!("nowhere to make Sent"));
-        for path in new_sent_paths(&folders) {
+        // The one the account names, made as named, before any guessed.
+        let named = self
+            .account
+            .sent
+            .clone()
+            .filter(|_| !gmail(&self.account.host));
+        for path in named.into_iter().chain(new_sent_paths(&folders)) {
             made = self.create(&path).map(|()| path);
             if made.is_ok() {
                 break;

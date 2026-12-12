@@ -784,3 +784,58 @@ fn a_vault_opened_by_its_key_opens_itself_when_first_asked() {
     assert_eq!(crate::vault::get("slack.com", "acme").unwrap(), "xoxp-1");
     crate::vault::lock();
 }
+
+#[test]
+fn an_account_says_which_folder_keeps_what_it_sent() {
+    use crate::mail::{Folder, Role, choose, role_folder};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("accounts.toml");
+    std::fs::write(
+        &path,
+        "[[account]]\nname = \"Work\"\nemail = \"me@example.com\"\n\
+         host = \"imap.example.com\"\nsent = \"Sent Messages\"\n",
+    )
+    .unwrap();
+    let chosen = crate::config::load(&path).unwrap()[0].sent.clone().unwrap();
+    assert_eq!(chosen, "Sent Messages");
+
+    let listed = [
+        Folder::new("Sent", Some("/"), Some(Role::Sent), true),
+        Folder::new("Sent Messages", Some("/"), None, true),
+        Folder::new("Outbox Copies", Some("/"), None, true),
+    ];
+    let mut folders = listed.clone();
+    choose(&mut folders, &chosen, Role::Sent);
+    assert_eq!(
+        role_folder(&folders, Role::Sent).unwrap().path,
+        "Sent Messages"
+    );
+    // One not named so is taken as Sent all the same.
+    let mut folders = listed.clone();
+    choose(&mut folders, "Outbox Copies", Role::Sent);
+    assert_eq!(
+        role_folder(&folders, Role::Sent).unwrap().path,
+        "Outbox Copies"
+    );
+    // Gone from the server, the one it marks.
+    let mut folders = listed[..1].to_vec();
+    choose(&mut folders, &chosen, Role::Sent);
+    assert_eq!(role_folder(&folders, Role::Sent).unwrap().path, "Sent");
+}
+
+#[test]
+fn a_folder_with_a_role_of_its_own_is_not_taken_for_sent() {
+    use crate::mail::{Folder, Role, choose, role_folder};
+    let mut folders = [
+        Folder::new("INBOX", Some("/"), None, true),
+        Folder::new("Sent", Some("/"), None, true),
+        Folder::new("Work/Copies", Some("/"), None, true),
+    ];
+    choose(&mut folders, "INBOX", Role::Sent);
+    assert_eq!(folders[0].role, Role::Inbox);
+    assert_eq!(role_folder(&folders, Role::Sent).unwrap().path, "Sent");
+    // One further down is drawn at the top, with the others that have one.
+    choose(&mut folders, "Work/Copies", Role::Sent);
+    assert_eq!(folders[2].role, Role::Sent);
+    assert_eq!(folders[2].depth, 0);
+}

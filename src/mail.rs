@@ -116,6 +116,29 @@ pub fn trash_folder(folders: &[Folder], chosen: Option<&str>) -> Option<String> 
     role_folder(folders, Role::Trash).map(|f| f.path.clone())
 }
 
+/// Make the folder at `path`, of those `folders`, the one taken for `role`:
+/// given it, at the top with the others that have one, and marked before
+/// any other the server gave it, so whatever asks for that role finds this
+/// one. Nothing, if it is not there to open, or is already taken for
+/// another role, as the Inbox is.
+pub fn choose(folders: &mut [Folder], path: &str, role: Role) {
+    if !folders
+        .iter()
+        .any(|f| f.path == path && f.selectable && (f.role == Role::Other || f.role == role))
+    {
+        return;
+    }
+    for f in folders.iter_mut() {
+        if f.path == path {
+            f.role = role;
+            f.marked = true;
+            f.depth = 0;
+        } else if f.role == role {
+            f.marked = false;
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct Folder {
     /// Its name on the server, as commands give it.

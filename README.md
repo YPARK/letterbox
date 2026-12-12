@@ -308,6 +308,10 @@ the account to choose:
 sent = "Sent Messages"
 ```
 
+The folder named is then the account's Sent wherever letterbox shows one,
+and is made under that name if the server has no Sent at all. Gmail keeps
+what you send itself, so it is not named there.
+
 ## Signing a PDF
 
 A form to sign, attached, is signed and sent back without leaving the
