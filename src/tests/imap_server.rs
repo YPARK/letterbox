@@ -214,17 +214,22 @@ pub(super) fn gmail_draft(boxes: &Boxes) {
 }
 
 pub(super) fn gmail_boxes() -> Boxes {
+    // Yesterday's, so the newest mail an agent is asked about is this.
+    let yesterday = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24);
+    let date = format!(
+        "Date: {}\r\n",
+        jiff::fmt::rfc2822::to_string(&yesterday.to_zoned(jiff::tz::TimeZone::UTC)).unwrap()
+    );
     let letter = |uid: u32, flags: &[&str], labels: &[&str], from: &str, subject: &str| {
-        let mut l = Letter::new(
-            uid,
-            flags,
-            raw(
-                from,
-                subject,
-                "Content-Type: text/plain; charset=utf-8\r\n",
-                "Hello.\r\n",
-            ),
-        );
+        let fixed = String::from_utf8(raw(
+            from,
+            subject,
+            "Content-Type: text/plain; charset=utf-8\r\n",
+            "Hello.\r\n",
+        ))
+        .unwrap()
+        .replace("Date: Tue, 20 Oct 2026 10:00:00 +0000\r\n", &date);
+        let mut l = Letter::new(uid, flags, fixed.into_bytes());
         l.labels = labels.iter().map(|s| s.to_string()).collect();
         l.msgid = 9000 + u64::from(uid);
         l
