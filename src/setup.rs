@@ -182,6 +182,7 @@ pub fn account(name: &str, email: &str, host: &str, port: u16, user: &str) -> Ac
         smtp_host: None,
         smtp_port: None,
         trash: None,
+        sent: None,
     }
 }
 

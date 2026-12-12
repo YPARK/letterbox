@@ -452,6 +452,11 @@ impl Server {
             .map_or(50, |n| n as usize)
             .clamp(1, LISTED_LIMIT);
         let asked = args.get("account").and_then(Value::as_str);
+        let known = if weigh {
+            self.known_domains()
+        } else {
+            Vec::new()
+        };
         let mut accounts = Vec::new();
         for n in self.names(asked) {
             accounts.push(match self.recent(&n, since, unread, limit) {
@@ -460,7 +465,17 @@ impl Server {
                         .iter()
                         .map(|s| {
                             if weigh {
-                                self.assessed(&n, s)
+                                let mut v = self.assessed(&n, s);
+                                let domain = s.address.rsplit_once('@').map(|(_, d)| d);
+                                if let Some(like) =
+                                    domain.and_then(|d| crate::spoof::imitated(d, &known))
+                                {
+                                    v["look_alike_sender"] = json!({
+                                        "domain": domain,
+                                        "passes_for": like,
+                                    });
+                                }
+                                v
                             } else {
                                 summary(s)
                             }
@@ -491,6 +506,29 @@ impl Server {
             "started_by_letterbox": self.background,
             "accounts": accounts,
         })
+    }
+
+    /// The domains a sender's may be made to pass for: the accounts' own,
+    /// and those of everyone the user has written to, as the index has it.
+    fn known_domains(&mut self) -> Vec<String> {
+        let mut known: Vec<String> = self
+            .accounts
+            .iter()
+            .filter_map(|a| a.account.as_ref())
+            .filter_map(|a| Some(a.email.rsplit_once('@')?.1.to_lowercase()))
+            .collect();
+        if let Ok(m) = self.mapped() {
+            known.extend(
+                m.index
+                    .contacts(None)
+                    .iter()
+                    .filter(|c| c.sent > 0)
+                    .filter_map(|c| Some(c.address.rsplit_once('@')?.1.to_lowercase())),
+            );
+        }
+        known.sort();
+        known.dedup();
+        known
     }
 
     /// What the map says of a new message: how likely it is to be thrown
@@ -863,6 +901,7 @@ const MOVES: &[&str] = &[
     "create_folder",
     "move_messages",
     "merge_folders",
+    "delete_folder",
 ];
 
 /// Why nothing is moved by an agent whose program cannot ask the user.

@@ -107,6 +107,40 @@ pub(super) fn indexed(attributes: Vec<imap_proto::AttributeValue<'_>>) -> Option
     Some(i)
 }
 
+/// Whether `host` is Exchange Online's, Microsoft 365's or Outlook.com's.
+pub(super) fn exchange(host: &str) -> bool {
+    let host = host.to_ascii_lowercase();
+    host == "outlook.office365.com"
+        || host == "imap-mail.outlook.com"
+        || host.ends_with(".outlook.com")
+}
+
+/// The folders Exchange makes of itself, at the top, for Outlook's calendar,
+/// contacts, notes and the like: never mail filed by the user, and never
+/// removed, as Exchange refuses (DELETE failed). Each is listed over IMAP,
+/// unmarked.
+pub(super) const EXCHANGE_OWN: &[&str] = &[
+    "Calendar",
+    "Contacts",
+    "Conversation History",
+    "Journal",
+    "Notes",
+    "Outbox",
+    "RSS Feeds",
+    "RSS Subscriptions",
+    "Sync Issues",
+    "Tasks",
+];
+
+/// Whether the folder at `path` is one Exchange makes of itself, or under one.
+pub(super) fn exchange_own(path: &str, delimiter: Option<&str>) -> bool {
+    let top = match delimiter.filter(|d| !d.is_empty()) {
+        Some(d) => path.split(d).next().unwrap_or(path),
+        None => path,
+    };
+    EXCHANGE_OWN.iter().any(|own| own.eq_ignore_ascii_case(top))
+}
+
 pub(super) fn gmail(host: &str) -> bool {
     matches!(
         host.to_ascii_lowercase().as_str(),
@@ -184,4 +218,33 @@ pub(super) fn message_id_of(s: &mut Session, uid: u32) -> imap::Result<Option<St
     let fetches = s.uid_fetch(uid.to_string(), "BODY.PEEK[HEADER]")?;
     let raw = fetches.iter().find_map(|f| f.header()).unwrap_or_default();
     Ok(mail::field(raw, "Message-ID"))
+}
+
+#[cfg(test)]
+mod exchange_tests {
+    use super::{exchange, exchange_own};
+
+    #[test]
+    fn exchange_s_own_folders_are_known_and_mail_s_are_not() {
+        assert!(exchange("outlook.office365.com"));
+        assert!(!exchange("email.stat.ubc.ca"));
+        for own in [
+            "Journal",
+            "Calendar",
+            "Calendar/Birthdays",
+            "notes",
+            "Conversation History",
+        ] {
+            assert!(exchange_own(own, Some("/")), "{own}");
+        }
+        for mail in [
+            "Office",
+            "Journals",
+            "Projects/Journal",
+            "Inbox",
+            "Sent Items",
+        ] {
+            assert!(!exchange_own(mail, Some("/")), "{mail}");
+        }
+    }
 }

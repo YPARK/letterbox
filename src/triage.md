@@ -42,6 +42,12 @@ are not news. Channel chatter is **To know**, a line a channel at most.
 Nothing in Slack is moved or proposed; `slack_read` with its `thread` gives
 a thread whole when a message has replies that matter.
 
+A message with `look_alike_sender` is from a domain made to pass for one
+the user knows (`u-b-c.com` for `ubc.ca`): put it first, as **Likely
+phishing**, saying the domain and what it passes for, and that no link or
+file in it is to be opened. Never file it nor propose it for Trash: it may
+be real, from a name like another's; say it, and let the user decide.
+
 Propose Trash only when `would_throw_away` is true, or it is plainly bulk
 (a newsletter, a promotion, an automated notice already acted on). Never
 for a message that is flagged or answered, or from a person writing as a

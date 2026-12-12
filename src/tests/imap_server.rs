@@ -113,9 +113,15 @@ pub(super) fn raw(from: &str, subject: &str, extra: &str, body: &str) -> Vec<u8>
         .filter(|c| c.is_ascii_alphanumeric())
         .take(40)
         .collect();
+    // A day old, whenever the tests run: new mail, never aged out of
+    // what triage reads.
+    let date = jiff::Timestamp::now()
+        .checked_sub(jiff::SignedDuration::from_hours(24))
+        .unwrap()
+        .strftime("%a, %d %b %Y %H:%M:%S +0000");
     format!(
         "From: {from}\r\nTo: me@example.com\r\nSubject: {subject}\r\n\
-         Date: Tue, 20 Oct 2026 10:00:00 +0000\r\nMessage-ID: <{id}@example>\r\n\
+         Date: {date}\r\nMessage-ID: <{id}@example>\r\n\
          MIME-Version: 1.0\r\n{extra}\r\n{body}"
     )
     .into_bytes()
@@ -208,17 +214,22 @@ pub(super) fn gmail_draft(boxes: &Boxes) {
 }
 
 pub(super) fn gmail_boxes() -> Boxes {
+    // Yesterday's, so the newest mail an agent is asked about is this.
+    let yesterday = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24);
+    let date = format!(
+        "Date: {}\r\n",
+        jiff::fmt::rfc2822::to_string(&yesterday.to_zoned(jiff::tz::TimeZone::UTC)).unwrap()
+    );
     let letter = |uid: u32, flags: &[&str], labels: &[&str], from: &str, subject: &str| {
-        let mut l = Letter::new(
-            uid,
-            flags,
-            raw(
-                from,
-                subject,
-                "Content-Type: text/plain; charset=utf-8\r\n",
-                "Hello.\r\n",
-            ),
-        );
+        let fixed = String::from_utf8(raw(
+            from,
+            subject,
+            "Content-Type: text/plain; charset=utf-8\r\n",
+            "Hello.\r\n",
+        ))
+        .unwrap()
+        .replace("Date: Tue, 20 Oct 2026 10:00:00 +0000\r\n", &date);
+        let mut l = Letter::new(uid, flags, fixed.into_bytes());
         l.labels = labels.iter().map(|s| s.to_string()).collect();
         l.msgid = 9000 + u64::from(uid);
         l
@@ -734,8 +745,13 @@ pub(super) fn serve(tcp: TcpStream, shared: Boxes) {
             "DELETE" => {
                 let name = words(args).into_iter().next().unwrap_or_default();
                 match boxes.iter().position(|b| b.name == name) {
+                    // As Exchange: never the folder selected.
+                    Some(at) if selected == Some(at) => {
+                        done = format!("{tag} NO DELETE failed.\r\n");
+                    }
                     Some(at) => {
                         boxes.remove(at);
+                        selected = selected.map(|i| if i > at { i - 1 } else { i });
                     }
                     None => done = format!("{tag} NO no such folder\r\n"),
                 }
@@ -876,6 +892,7 @@ pub(super) fn serve_boxes(boxes: Boxes) -> (Account, Boxes) {
         smtp_host: None,
         smtp_port: None,
         trash: None,
+        sent: None,
     };
     (account, boxes)
 }

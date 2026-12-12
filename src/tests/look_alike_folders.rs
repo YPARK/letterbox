@@ -134,6 +134,8 @@ fn imap_moves_a_whole_folder_in_one_command_mail_without_a_message_id_too() {
     assert_eq!(imap.move_every("Old", "New").unwrap(), 3);
     assert_eq!(imap.counts("Old").unwrap().0, 0);
     assert_eq!(imap.counts("New").unwrap().0, 3);
+    // Left selected by the move, as a server sees it: deleted all the same,
+    // where the server will not delete the folder selected.
     imap.delete_folder("Old").unwrap();
     // An empty folder moves nothing, and is no error.
     imap.create("Empty").unwrap();
@@ -182,4 +184,127 @@ fn a_folder_the_server_keeps_of_itself_is_no_label_in_the_index() {
         ..filed
     };
     assert!(of_folder("Flagged", Some(&kept)).is_empty());
+}
+
+#[test]
+fn folders_of_one_role_are_pointed_out_merged_and_an_empty_one_removed() {
+    let mut server = demo_server(true);
+    served(
+        &mut server,
+        vec![
+            tool(1, "create_folder", json!({ "path": "Spam" })),
+            said("letterbox-1", "accept"),
+            tool(2, "create_folder", json!({ "path": "Deleted Messages" })),
+            said("letterbox-2", "accept"),
+            tool(3, "create_folder", json!({ "path": "Old" })),
+            said("letterbox-3", "accept"),
+        ],
+    );
+    let listed = call(&mut server, "list_accounts", json!({}));
+    let same = listed["structuredContent"]["accounts"][0]["same_role"].clone();
+    assert_eq!(
+        same,
+        json!([
+            { "role": "junk", "folders": ["Junk", "Spam"] },
+            { "role": "trash", "folders": ["Deleted Messages", "Trash"] },
+        ]),
+        "{listed}"
+    );
+    let n = total(&mut server, "Junk");
+    let written = served(
+        &mut server,
+        vec![
+            // Junk into Spam, of one role: merged, though neither is filed in.
+            tool(
+                10,
+                "merge_folders",
+                json!({ "from": "Junk", "into": "Spam" }),
+            ),
+            said("letterbox-4", "accept"),
+            // Of two roles: never.
+            tool(
+                11,
+                "merge_folders",
+                json!({ "from": "Trash", "into": "Spam" }),
+            ),
+            // Empty, and Trash is had by another: removed, asked first.
+            tool(12, "delete_folder", json!({ "path": "Deleted Messages" })),
+            said("letterbox-5", "accept"),
+            // Now the one Trash: never removed; nor the Inbox; nor one that holds mail.
+            tool(13, "delete_folder", json!({ "path": "Trash" })),
+            tool(14, "delete_folder", json!({ "path": "INBOX" })),
+            tool(15, "delete_folder", json!({ "path": "Spam" })),
+            // Said no to: kept.
+            tool(16, "delete_folder", json!({ "path": "Old" })),
+            said("letterbox-6", "decline"),
+            tool(17, "delete_folder", json!({ "path": "Old" })),
+            said("letterbox-7", "accept"),
+        ],
+    );
+    let merged = reply(&written, 10)["structuredContent"].clone();
+    assert_eq!(merged["moved"], n, "{merged}");
+    assert_eq!(merged["removed"], true, "{merged}");
+    for id in [11, 13, 14, 15] {
+        assert_eq!(reply(&written, id)["isError"], true, "{id}: {written:?}");
+    }
+    assert_eq!(
+        reply(&written, 12)["structuredContent"]["removed"],
+        "Deleted Messages"
+    );
+    assert!(reply(&written, 16)["structuredContent"]["removed"].is_null());
+    assert_eq!(reply(&written, 17)["structuredContent"]["removed"], "Old");
+    let paths = paths(&mut server);
+    for gone in ["Junk", "Deleted Messages", "Old"] {
+        assert!(!paths.iter().any(|p| p == gone), "{gone}: {paths:?}");
+    }
+    assert!(paths.iter().any(|p| p == "Trash"), "{paths:?}");
+    assert_eq!(total(&mut server, "Spam"), n);
+}
+
+#[test]
+fn an_agent_files_into_a_folder_by_its_path_and_from_any_folder() {
+    let mut server = demo_server(true);
+    let inbox = call(&mut server, "list_messages", json!({ "limit": 5 }));
+    let uid = inbox["structuredContent"]["messages"][0]["uid"]
+        .as_u64()
+        .unwrap();
+    let grant = call(
+        &mut server,
+        "list_messages",
+        json!({ "folder": "Projects/Grant" }),
+    );
+    let from_grant = grant["structuredContent"]["messages"][0]["uid"]
+        .as_u64()
+        .unwrap();
+    let (in_grant, in_archive) = (
+        total(&mut server, "Projects/Grant"),
+        total(&mut server, "Archive"),
+    );
+    let written = served(
+        &mut server,
+        vec![
+            // By its path, as list_accounts gives it: into it, not to Archive.
+            tool(
+                1,
+                "file_messages",
+                json!({ "uids": [uid], "to": "Projects/Grant" }),
+            ),
+            said("letterbox-1", "accept"),
+            // Out of a folder the demo files only by a keyword: moved all the same.
+            tool(
+                2,
+                "file_messages",
+                json!({ "folder": "Projects/Grant", "uids": [from_grant], "to": "Old", "create": true }),
+            ),
+            said("letterbox-2", "accept"),
+        ],
+    );
+    for id in [1, 2] {
+        let r = reply(&written, id)["structuredContent"].clone();
+        assert_eq!(r["moved"], 1, "{id}: {r}");
+        assert_eq!(r["failed"], json!([]), "{id}: {r}");
+    }
+    assert_eq!(total(&mut server, "Projects/Grant"), in_grant);
+    assert_eq!(total(&mut server, "Archive"), in_archive);
+    assert_eq!(total(&mut server, "Old"), 1);
 }

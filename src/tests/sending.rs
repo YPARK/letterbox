@@ -284,3 +284,64 @@ fn saving_and_checking_say_so_in_a_pop_up_too() {
     let screen = app::screen(&mut app, 150, 40);
     assert!(!screen.contains("Saving…"), "{screen}");
 }
+
+/// A server that marks two folders Sent, as Dovecot's Sent and Sent
+/// Messages: "Sent", empty, listed first; "Sent Items" holding what another
+/// client sent.
+fn two_sents() -> (Account, Boxes) {
+    let (port, _log) = smtp_server();
+    let (mut account, boxes) = server();
+    account.smtp_host = Some("127.0.0.1".into());
+    account.smtp_port = Some(port);
+    {
+        let mut held = boxes.lock().unwrap();
+        held.insert(
+            0,
+            Mailbox::new("Sent", "\\HasNoChildren \\Sent", Vec::new()),
+        );
+        let items = held.iter_mut().find(|b| b.name == "Sent Items").unwrap();
+        items.push(Letter::new(5, &["\\Seen"], A_LETTER.to_vec()));
+    }
+    (account, boxes)
+}
+
+fn kept_in(boxes: &Boxes, folder: &str) -> usize {
+    let boxes = boxes.lock().unwrap();
+    boxes
+        .iter()
+        .find(|b| b.name == folder)
+        .unwrap()
+        .letters
+        .len()
+}
+
+#[test]
+fn of_two_sent_folders_what_is_sent_is_kept_in_the_one_used() {
+    let (account, boxes) = two_sents();
+    let mut imap = Imap::new(account);
+    let raw = b"From: me@example.com\r\nTo: ada@example.com\r\nSubject: hi\r\n\r\nHello\r\n";
+    assert_eq!(imap.send(raw).unwrap(), "sent");
+    assert_eq!(kept_in(&boxes, "Sent Items"), 2);
+    assert_eq!(kept_in(&boxes, "Sent"), 0);
+    // None is made where there is one.
+    assert_eq!(
+        boxes
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|b| b.name.contains("Sent"))
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn the_sent_folder_named_on_the_account_is_the_one_kept_in() {
+    let (mut account, boxes) = two_sents();
+    account.sent = Some("Sent".into());
+    let mut imap = Imap::new(account);
+    let raw = b"From: me@example.com\r\nTo: ada@example.com\r\nSubject: hi\r\n\r\nHello\r\n";
+    assert_eq!(imap.send(raw).unwrap(), "sent");
+    assert_eq!(kept_in(&boxes, "Sent"), 1);
+    assert_eq!(kept_in(&boxes, "Sent Items"), 1);
+}
